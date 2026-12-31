@@ -1,0 +1,37 @@
+{
+  "project": "alpha",
+  "checks": ["schema", "sum"],
+  "allowed": ["lib/"],
+  "approval": "optional",
+  "direction": {
+    "project": "alpha",
+    "approved": true,
+    "audience": "Teachers checking exercises",
+    "problem": "Detect arithmetic mistakes before grading.",
+    "principles": ["accuracy"],
+    "allowedTopics": ["totals"],
+    "excludes": ["identity", "payments"],
+    "goals": [
+      {
+        "id": "correctness",
+        "metric": "correct-sums",
+        "minimum": 100
+      }
+    ]
+  },
+  "proposal": {
+    "project": "alpha",
+    "kind": "improvement",
+    "topics": ["totals"],
+    "goal": "correctness",
+    "principles": {
+      "accuracy": "preserved"
+    },
+    "evidence": {
+      "type": "test",
+      "metric": "correct-sums",
+      "source": "baseline arithmetic fixture",
+      "passed": true
+    }
+  }
+}

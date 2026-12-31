@@ -1,0 +1,38 @@
+{
+  "project": "beta",
+  "checks": ["schema", "sum", "positive"],
+  "allowed": ["data/"],
+  "approval": "required",
+  "direction": {
+    "project": "beta",
+    "approved": true,
+    "audience": "Inventory clerks",
+    "problem": "Keep stock totals accurate and positive.",
+    "principles": ["accuracy", "positive-counts"],
+    "allowedTopics": ["totals"],
+    "excludes": ["identity", "payments"],
+    "goals": [
+      {
+        "id": "correctness",
+        "metric": "positive-sums",
+        "minimum": 100
+      }
+    ]
+  },
+  "proposal": {
+    "project": "beta",
+    "kind": "improvement",
+    "topics": ["totals"],
+    "goal": "correctness",
+    "principles": {
+      "accuracy": "preserved",
+      "positive-counts": "preserved"
+    },
+    "evidence": {
+      "type": "test",
+      "metric": "positive-sums",
+      "source": "baseline arithmetic fixture",
+      "passed": true
+    }
+  }
+}
