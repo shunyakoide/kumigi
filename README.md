@@ -2,6 +2,43 @@
 
 Test how a development workflow decides when to start, hold, retry and integrate a change. The lab runs ten synthetic tickets against two temporary Git repositories. It needs no credentials, hosted runners or product checkout.
 
+## How the lab works
+
+The [CLI](cli.mjs) and the [T3 Code workflow](t3/software-factory-lab.ts) both call [`runLab()`](src/lab.mjs). The CLI reads this checkout. T3 runs the copy installed under `software-factory-lab/v1`. Each run creates a temporary Git repository for each example project, `alpha` and `beta`.
+
+```mermaid
+flowchart TD
+    cli["node cli.mjs lab"] --> lab["runLab() · 10 synthetic tickets"]
+    t3["T3 Code · software-factory-lab"] --> lab
+    lab --> seen{"Already processed<br/>in this project?"}
+    seen -->|Yes| skip["Skip duplicate"]
+    seen -->|No| ready{"Fits project goals<br/>and rules?"}
+    ready -->|No| hold["Hold and report the reason"]
+    ready -->|Yes| prepare["Prepare a local change and run checks"]
+    prepare --> gate{"All requirements met<br/>for this revision?"}
+    gate -->|No| hold
+    gate -->|Yes| apply["Update local main and<br/>record the ticket together"]
+```
+
+Before integration, the lab checks the changed paths, independent review, required approvals, and test results against the same revision. A retry must supply a complete set of checks from one attempt.
+
+The lab checks the outcome and commit count after each ticket. A hold or duplicate must leave `main` unchanged. If a successful update loses its response, the next attempt finds the ticket receipt and skips the write.
+
+The CLI prints the report as JSON. T3 shows it in Workflows. Both paths remove the temporary repositories when the batch ends.
+
+## What T3 runs
+
+The `software-factory-lab` workflow runs the same batch as `node cli.mjs lab` when the installed files match this checkout. The [installation steps](#optional-t3-code-workflow) copy the workflow, source, and examples. Editing the checkout leaves the installed copy unchanged.
+
+| Part of the run | What the lab does |
+| --- | --- |
+| Tickets and policies | Loads example project rules and runs ten predefined scenarios. |
+| Reviews and approvals | Checks simulated decisions against the proposed revision. |
+| Checks and retries | Runs arithmetic checks locally and simulates a temporary failure in one scenario. |
+| Git integration | Updates a real branch and records a receipt in a temporary repository. |
+
+Project-specific T3 workflows run separately. A passing lab run leaves live issues and pull requests untouched. To verify a project's delivery process, check its own review records, required CI results, and post-merge checks on `main`.
+
 ## Run locally
 
 Use Node.js 24 or newer and Git 2.40 or newer on macOS or Linux. There are no package dependencies. From the checkout, run
@@ -42,7 +79,7 @@ Copy [the first example](examples/alpha.json) to a file ending in `.local.json`.
 
 The lab creates real Git objects. A single reference transaction advances the local branch and records the ticket receipt. A separate race test submits two updates based on the same parent. Each run removes its temporary repositories. The expected total is four new commits, five holds and one duplicate.
 
-Reviews, approvals, conflict flags and a transient failure are fixtures. The arithmetic checks and Git updates run locally. The lab trusts the input records. It cannot authenticate an approver, infer whether prose reflects a principle or verify the provenance of a measurement. A live adapter would need to obtain these records independently. There is no live GitHub integration, deployment or automatic scheduling.
+The lab trusts the supplied reviews, approvals, and conflict flags. It cannot authenticate an approver, infer whether prose reflects a principle or verify the provenance of a measurement. A live adapter would need to obtain these records independently. There is no live GitHub integration, deployment or automatic scheduling.
 
 ## Optional T3 Code workflow
 
