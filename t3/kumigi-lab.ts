@@ -1,10 +1,10 @@
-import { runLab } from './software-factory-lab/v1/src/lab.mjs'
+import { runLab } from './kumigi-lab/v2/src/lab.mjs'
 
 // This workflow has no schedule, network access requirement or product repository input.
 T3.workflow(
-  'software-factory-lab',
+  'kumigi-lab',
   {
-    version: 1,
+    version: 3,
     concurrency: 1,
     payload: Schema.Struct({}),
     resumeAfter: [],
@@ -17,7 +17,7 @@ T3.workflow(
     )
     const report = JSON.parse(serialized)
     yield* T3.title(
-      `Factory Lab · ${report.passed} checked · ${report.integrated} integrated · ${report.held} held · ${report.duplicates} duplicate`,
+      `Kumigi · ${report.passed} checked · ${report.integrated} integrated · ${report.held} held · ${report.duplicates} duplicate`,
     )
     return report
   }),

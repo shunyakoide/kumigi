@@ -1,4 +1,4 @@
-# Software Factory
+# Kumigi
 
 Use Node.js 24 or later and Git. Run `npm test` and `npm run lab` before submitting changes.
 Add a regression test before changing a rule.

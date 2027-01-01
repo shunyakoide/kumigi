@@ -1,5 +1,6 @@
 {
-  "name": "software-factory",
+  "name": "kumigi",
+  "description": "A local Git lab for testing software delivery decisions with synthetic tickets.",
   "version": "0.1.0",
   "private": true,
   "type": "module",

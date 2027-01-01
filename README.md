@@ -1,21 +1,48 @@
-# Software Factory
+# Kumigi
 
-Test how a development workflow decides when to start, hold, retry and integrate a change. The lab runs ten synthetic tickets against two temporary Git repositories. It needs no credentials, hosted runners or product checkout.
+An offline lab for testing software delivery rules from the command line or T3 Code.
+
+> [!NOTE]
+> **Experimental** — This project is under active development. Workflow behavior and configuration may change.
+
+Try a delivery rule against a failing test, an outdated review or a competing change before you automate it. Kumigi runs 22 synthetic scenarios in two temporary Git repositories. The lab works offline with Node.js and Git.
+
+The lab simulates review and approval decisions. It creates local commits and receipts, then removes its temporary repositories. It cannot publish a pull request or deploy a project.
+
+## Run locally
+
+Use Node.js 24 or later and Git 2.40 or later on macOS or Linux. There are no dependencies to install. From the root of a fresh checkout, run
+
+```sh
+node cli.mjs check examples/alpha.json
+node cli.mjs lab
+npm test
+```
+
+The first command prints an admission decision. It exits with 0 for a ready proposal, 1 for a hold and 2 for an invalid configuration or command. The batch exits unsuccessfully if a decision, commit count or branch state differs from the expected result.
+
+A successful batch reports **22 scenarios checked, 9 integrated, 11 held and 2 duplicates**. A correct hold counts as a passing scenario. The lab creates eight commits in `alpha` and one in `beta`.
+
+To try a hold, copy [the first profile](examples/alpha.json) to `trial.local.json`, set `direction.approved` to `false` and run `node cli.mjs check trial.local.json`. The result is `owner` with reason `incomplete-direction` and exit status 1. Checking a profile does not modify the built-in lab scenarios.
 
 ## How the lab works
 
-The [CLI](cli.mjs) and the [T3 Code workflow](t3/software-factory-lab.ts) both call [`runLab()`](src/lab.mjs). The CLI reads this checkout. T3 runs the copy installed under `software-factory-lab/v1`. Each run creates a temporary Git repository for each example project, `alpha` and `beta`.
+The [CLI](cli.mjs) and the [T3 Code workflow](t3/kumigi-lab.ts) both call [`runLab()`](src/lab.mjs). The CLI reads this checkout. T3 runs the copy installed under `kumigi-lab/v2`. Each run creates a temporary Git repository for each example project, `alpha` and `beta`.
 
 ```mermaid
 flowchart TD
-    cli["node cli.mjs lab"] --> lab["runLab() · 10 synthetic tickets"]
-    t3["T3 Code · software-factory-lab"] --> lab
+    cli["node cli.mjs lab"] --> lab["runLab() · 22 synthetic scenarios"]
+    t3["T3 Code · kumigi-lab"] --> lab
     lab --> seen{"Already processed<br/>in this project?"}
     seen -->|Yes| skip["Skip duplicate"]
     seen -->|No| ready{"Fits project goals<br/>and rules?"}
     ready -->|No| hold["Hold and report the reason"]
     ready -->|Yes| prepare["Prepare a local change and run checks"]
-    prepare --> gate{"All requirements met<br/>for this revision?"}
+    prepare --> evidence{"Comparison required<br/>and missing?"}
+    evidence -->|Yes| collect["Collect once and check the base again"]
+    collect -->|Incomplete or stale| hold
+    collect -->|Valid| gate
+    evidence -->|No| gate{"All requirements met<br/>for this revision?"}
     gate -->|No| hold
     gate -->|Yes| apply["Update local main and<br/>record the ticket together"]
 ```
@@ -28,28 +55,14 @@ The CLI prints the report as JSON. T3 shows it in Workflows. Both paths remove t
 
 ## What T3 runs
 
-The `software-factory-lab` workflow runs the same batch as `node cli.mjs lab` when the installed files match this checkout. The [installation steps](#optional-t3-code-workflow) copy the workflow, source, and examples. Editing the checkout leaves the installed copy unchanged.
+The `kumigi-lab` workflow runs the same batch as `node cli.mjs lab` when the installed files match this checkout. The [installation steps](#optional-t3-code-workflow) copy the workflow, source, and examples. Editing the checkout leaves the installed copy unchanged.
 
 | Part of the run | What the lab does |
 | --- | --- |
-| Tickets and policies | Loads example project rules and runs ten predefined scenarios. |
+| Tickets and policies | Loads example project rules and runs 22 predefined scenarios. |
 | Reviews and approvals | Checks simulated decisions against the proposed revision. |
 | Checks and retries | Runs arithmetic checks locally and simulates a temporary failure in one scenario. |
 | Git integration | Updates a real branch and records a receipt in a temporary repository. |
-
-Project-specific T3 workflows run separately. A passing lab run leaves live issues and pull requests untouched. To verify a project's delivery process, check its own review records, required CI results, and post-merge checks on `main`.
-
-## Run locally
-
-Use Node.js 24 or newer and Git 2.40 or newer on macOS or Linux. There are no package dependencies. From the checkout, run
-
-```sh
-node cli.mjs check examples/alpha.json
-node cli.mjs lab
-npm test
-```
-
-The first command prints an admission decision. It exits with 0 for a ready proposal, 1 for a hold and 2 for an invalid configuration or command. The batch exits unsuccessfully if a decision, commit count or branch state differs from the expected result.
 
 ## Define a project
 
@@ -76,34 +89,64 @@ Copy [the first example](examples/alpha.json) to a file ending in `.local.json`.
 | Already processed ticket | Skip without preparing a change |
 | Failed attempt followed by a complete passing attempt | Integrate once |
 | Same issue number in a different project | Decide independently |
+| Reviewer reproduces the sum mismatch on the original candidate and passes the corrected candidate | Integrate once |
+| The original candidate passes, comparison data is invalid, or the corrected candidate still fails | Hold without updating the branch |
+| Independent comparison is missing, then supplied for a different commit, then supplied for the recorded commits | Keep the first two reviews on hold, then integrate once |
+| Main advances during a review hold | Reject the old base and comparison, then integrate the rechecked candidate once |
+| A missing comparison is collected on the same base | Recheck once, then integrate |
+| The comparison is still missing after collection | Hold without another attempt |
+| The operands change even though the total is correct | Hold |
 
-The lab creates real Git objects. A single reference transaction advances the local branch and records the ticket receipt. A separate race test submits two updates based on the same parent. Each run removes its temporary repositories. The expected total is four new commits, five holds and one duplicate.
+### Follow one review
+
+In `collect-once`, the first revision gives 6 for 2 + 3. The corrected revision gives 5. The first review has no comparison, so the lab reads both Git objects and checks the base again. The report records `["review-evidence-needed", "pass"]`. Ordinary review, approval and check requirements still apply.
+
+The [review rule](src/review.mjs) matches the project, ticket, direction revision, base, check, input conditions and both commit IDs. In `changed-inputs`, the corrected revision adds 1 + 4. Although the sum is correct, the inputs differ and the comparison cannot justify integration. A supplied but invalid comparison never triggers a retry.
+
+The lab creates real Git objects. A single reference transaction advances the local branch and records the ticket receipt. A separate race test submits two updates based on the same parent. Each run removes its temporary repositories.
 
 The lab trusts the supplied reviews, approvals, and conflict flags. It cannot authenticate an approver, infer whether prose reflects a principle or verify the provenance of a measurement. A live adapter would need to obtain these records independently. There is no live GitHub integration, deployment or automatic scheduling.
 
 ## Optional T3 Code workflow
 
-For a fresh installation, copy the versioned modules first and install the workflow file last. Run from the repository root with T3 Code workflows enabled.
+For a fresh installation, copy the versioned modules first and install the workflow file last. The example installs only the two synthetic profiles. Run from the repository root with T3 Code workflows enabled.
 
 ```sh
 (
   set -eu
   dest="${T3CODE_WORKFLOWS:-$HOME/.t3/workflows}"
-  test ! -e "$dest/software-factory-lab.ts"
-  test ! -e "$dest/software-factory-lab"
-  mkdir -p "$dest/software-factory-lab/v1"
-  cp -R src examples "$dest/software-factory-lab/v1/"
-  cp t3/software-factory-lab.ts "$dest/"
+  test ! -e "$dest/kumigi-lab.ts"
+  test ! -e "$dest/kumigi-lab"
+  lab="$dest/kumigi-lab/v2"
+  mkdir -p "$lab/src" "$lab/examples"
+  cp src/direction.mjs src/lab.mjs src/policy.mjs src/review.mjs src/sandbox.mjs "$lab/src/"
+  cp examples/alpha.json examples/beta.json "$lab/examples/"
+  cp t3/kumigi-lab.ts "$dest/"
 )
 ```
 
-After the server loads the definition, run
+The installer stops if a previous copy exists. Keep older files while any run still uses them. After the server loads version 3, run
 
 ```sh
-t3 workflow start software-factory-lab --input '{}' --key lab-001
+t3 workflow start kumigi-lab --input '{}' --key lab-001
 ```
 
 Use a fresh key for a new batch. The same key refers to the existing run. Inspect the result in Workflows. The adapter accepts no repository path or remote.
+
+### Test a workflow question in a chat
+
+This separate experiment uses a configured model and may consume tokens. For a fresh install, copy [the helper](t3/question-relay.mjs) and then [the question workflow](t3/kumigi-question-lab.ts) to the workflows directory. Check that neither filename is already in use. Use an existing thread reserved for the lab. The workflow starts an agent turn in that thread to display a synthetic question.
+
+```sh
+t3 workflow start kumigi-question-lab --key question-lab-001 \
+  --input '{"threadId":"YOUR_LAB_THREAD_ID"}'
+```
+
+Inspect the run for `relayed: true` and follow `questionRunId` to see the recorded choice. The same question is available under **Needs you** if the chat form cannot be answered. A buffered signal does not count as delivery. The chat turn has an eight-minute timeout and the question expires after ten minutes. A chat response never authorizes a real change. A new test needs a fresh key.
+
+## Contributing
+
+See the [contribution guide](CONTRIBUTING.md) and [code of conduct](CODE_OF_CONDUCT.md). Report vulnerabilities using the [security policy](SECURITY.md). Changes are listed in the [changelog](CHANGELOG.md).
 
 ## License
 
