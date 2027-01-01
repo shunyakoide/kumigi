@@ -133,6 +133,43 @@ t3 workflow start kumigi-lab --input '{}' --key lab-001
 
 Use a fresh key for a new batch. The same key refers to the existing run. Inspect the result in Workflows. The adapter accepts no repository path or remote.
 
+### Use a Kumigi decision in a workflow
+
+The [check example](t3/kumigi-check-example.ts) calls the CLI in one T3 step. T3 continues on `ready` and stops with the reason on a hold. It uses two synthetic profiles and runs without a coding agent.
+
+From the repository root, install the example in a T3 workflows directory where it is absent.
+
+```sh
+(
+  set -eu
+  dest="${T3CODE_WORKFLOWS:-$HOME/.t3/workflows}"
+  data="$dest/kumigi-check-example-data"
+  test ! -e "$dest/kumigi-check-example.ts"
+  mkdir -p "$dest"
+  mkdir "$data"
+  mkdir "$data/examples"
+  cp cli.mjs "$data/"
+  cp -R src "$data/"
+  cp examples/alpha.json "$data/examples/"
+  node --input-type=module -e '
+    import { readFileSync, writeFileSync } from "node:fs"
+    const profile = JSON.parse(readFileSync("examples/alpha.json", "utf8"))
+    profile.direction.approved = false
+    writeFileSync(process.argv[1], JSON.stringify(profile))
+  ' "$data/examples/hold.json"
+  cp t3/kumigi-check-example.ts "$dest/"
+)
+```
+
+After T3 loads the definition, start each profile with its own key.
+
+```sh
+t3 workflow start kumigi-check-example --input '{"profile":"ready"}' --key check-ready-001
+t3 workflow start kumigi-check-example --input '{"profile":"hold"}' --key check-hold-001
+```
+
+The ready run completes with `{"decision":"ready"}`. The hold run stops with `Kumigi decision: owner`. Use fresh keys to run the examples again.
+
 ### Test a workflow question in a chat
 
 This separate experiment uses a configured model and may consume tokens. For a fresh install, copy [the helper](t3/question-relay.mjs) and then [the question workflow](t3/kumigi-question-lab.ts) to the workflows directory. Check that neither filename is already in use. Use an existing thread reserved for the lab. The workflow starts an agent turn in that thread to display a synthetic question.
